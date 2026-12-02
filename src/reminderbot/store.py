@@ -42,5 +42,8 @@ class Store(Protocol):
 
     def set_lang(self, chat_id: int, lang: str) -> None: ...
 
+    def claim_update(self, update_id: int) -> bool:
+        """Record a Telegram update id; False if it, or a newer one, was already seen."""
+
     def forget(self, chat_id: int) -> None:
         """Erase everything stored about the chat."""

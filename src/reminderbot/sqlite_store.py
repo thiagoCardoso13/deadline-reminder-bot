@@ -31,13 +31,24 @@ MIGRATIONS = [
         PRIMARY KEY (chat_id, number, threshold)
     );
     """,
+    """
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+    INSERT INTO meta (key, value) VALUES ('last_update_id', 0);
+    """,
 ]
 
 
 class SqliteStore:
-    def __init__(self, path: str = ":memory:"):
-        self.db = sqlite3.connect(path)
+    def __init__(self, path: str = ":memory:", connection=None):
+        """Use a file or memory database, or any DB-API connection (libSQL on Turso)."""
+        self.db = connection or sqlite3.connect(path)
         self._migrate()
+
+    def claim_update(self, update_id):
+        return self._change(
+            "UPDATE meta SET value = ? WHERE key = 'last_update_id' AND value < ?",
+            (update_id, update_id),
+        )
 
     def _migrate(self) -> None:
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
@@ -88,7 +99,7 @@ class SqliteStore:
                 Deadline(n, date.fromisoformat(due), label, _split(days), False,
                          frozenset(_split(sent or ""))),
             )
-            for chat, n, due, label, days, sent in self.db.execute(sql, params)
+            for chat, n, due, label, days, sent in self.db.execute(sql, params).fetchall()
         ]
 
     def mark_sent(self, chat_id, number, thresholds):
