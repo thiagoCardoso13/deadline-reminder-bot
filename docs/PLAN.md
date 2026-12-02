@@ -68,6 +68,16 @@ only in environment variables. The README states what is stored.
    were small and came along, so phase 3 only needs the reminder job. 46 tests.
 3. Reminders: pure function that decides which reminders are due on a given day, no
    duplicates if the job runs twice, overdue handling; `/remind` and `/lang`.
+   Done 2026-12-02: `reminders.py` decides what is due (pure, tested with a fixed date);
+   `job.py` sends and records. A threshold of N days is reached once N or fewer days are
+   left. Rules: adding a deadline or changing its days marks already-reached thresholds as
+   sent, so nothing fires the moment you save; one message per deadline per run (if runs
+   were skipped, one message covers the missed thresholds); overdue gets one notice, then
+   silence; no reminder days means no messages. Delivery is at least once: a reminder is
+   recorded only after it was sent, so a failure is retried on the next run (a crash between
+   sending and recording could repeat one message). A permanent failure (user blocked the
+   bot) erases that chat. Migration 2 adds the `sent` table, upgrade from version 1 tested.
+   68 tests.
 4. Telegram adapter and deployment: webhook with secret-token check, daily cron, hosted
    database; verify free-tier limits in the docs and note the date.
 5. Present: README with diagram and what is stored, demo GIF, portfolio card, LinkedIn

@@ -3,7 +3,8 @@
 from datetime import date
 
 from .commands import DEFAULT_REMIND_DAYS, Command, Failure, parse
-from .messages import text
+from .messages import text, when
+from .reminders import reached
 from .store import MAX_DEADLINES, Deadline, Store
 
 
@@ -24,6 +25,7 @@ def _run(cmd: Command, chat_id: int, store: Store, today: date, lang: str) -> st
             number = store.add(chat_id, cmd.due, cmd.label, DEFAULT_REMIND_DAYS, MAX_DEADLINES)
             if number is None:
                 return text(lang, "limit_reached", limit=MAX_DEADLINES)
+            store.mark_sent(chat_id, number, reached(DEFAULT_REMIND_DAYS, cmd.due, today))
             return text(
                 lang, "saved", number=number, due=cmd.due.isoformat(), label=cmd.label,
                 days=_days(DEFAULT_REMIND_DAYS),
@@ -37,9 +39,11 @@ def _run(cmd: Command, chat_id: int, store: Store, today: date, lang: str) -> st
             ok = store.delete(chat_id, cmd.item_id)
             return text(lang, "deleted" if ok else "not_found", number=cmd.item_id)
         case "remind":
-            if not store.set_remind_days(chat_id, cmd.item_id, cmd.days):
+            item = next((i for i in store.open_deadlines(chat_id) if i.number == cmd.item_id), None)
+            if item is None or not store.set_remind_days(chat_id, item.number, cmd.days):
                 return text(lang, "not_found", number=cmd.item_id)
-            return text(lang, "remind_ok", number=cmd.item_id, days=_days(cmd.days))
+            store.mark_sent(chat_id, item.number, reached(cmd.days, item.due, today))
+            return text(lang, "remind_ok", number=item.number, days=_days(cmd.days))
         case "lang":
             store.set_lang(chat_id, cmd.lang)
             return text(cmd.lang, "lang_ok")
@@ -58,19 +62,6 @@ def _list(items: list[Deadline], today: date, lang: str) -> str:
         return text(lang, "list_empty")
     lines = [text(lang, "list_header")]
     for item in items:
-        when = _when(item.due, today, lang)
-        lines.append(f"#{item.number} {item.due.isoformat()} {item.label} ({when})")
+        phrase = when(item.due, today, lang)
+        lines.append(f"#{item.number} {item.due.isoformat()} {item.label} ({phrase})")
     return "\n".join(lines)
-
-
-def _when(due: date, today: date, lang: str) -> str:
-    delta = (due - today).days
-    if delta == 0:
-        return text(lang, "when_today")
-    if delta == 1:
-        return text(lang, "when_tomorrow")
-    if delta == -1:
-        return text(lang, "when_yesterday")
-    if delta > 1:
-        return text(lang, "when_in", n=delta)
-    return text(lang, "when_ago", n=-delta)

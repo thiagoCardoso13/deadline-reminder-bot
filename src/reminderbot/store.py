@@ -14,6 +14,7 @@ class Deadline:
     label: str
     remind_days: tuple[int, ...]
     done: bool = False
+    sent: frozenset[int] = frozenset()  # reminder thresholds already sent; -1 = overdue notice
 
 
 class Store(Protocol):
@@ -25,11 +26,17 @@ class Store(Protocol):
     def open_deadlines(self, chat_id: int) -> list[Deadline]:
         """Deadlines not done, soonest first."""
 
+    def all_open_deadlines(self) -> list[tuple[int, Deadline]]:
+        """Open deadlines of every chat, as (chat_id, deadline)."""
+
+    def mark_sent(self, chat_id: int, number: int, thresholds: tuple[int, ...]) -> None: ...
+
     def mark_done(self, chat_id: int, number: int) -> bool: ...
 
     def delete(self, chat_id: int, number: int) -> bool: ...
 
-    def set_remind_days(self, chat_id: int, number: int, days: tuple[int, ...]) -> bool: ...
+    def set_remind_days(self, chat_id: int, number: int, days: tuple[int, ...]) -> bool:
+        """Change the days and forget which reminders were sent."""
 
     def get_lang(self, chat_id: int) -> str: ...
 

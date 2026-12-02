@@ -1,5 +1,7 @@
 """User-facing texts in English, Spanish and Portuguese."""
 
+from datetime import date
+
 LANGS = ("en", "es", "pt")
 
 MESSAGES = {
@@ -35,6 +37,11 @@ MESSAGES = {
         "remind_ok": "Reminders for #{number}, days before: {days}.",
         "lang_ok": "Language set to English.",
         "forgot": "Everything stored about this chat was erased.",
+        "reminder": "Reminder #{number} {label} ({due}): {when}.",
+        "overdue": (
+            "Overdue #{number} {label} ({due}): {when}. "
+            "Use /done {number} or /delete {number}."
+        ),
     },
     "es": {
         "help": (
@@ -68,6 +75,11 @@ MESSAGES = {
         "remind_ok": "Avisos del #{number}, días antes: {days}.",
         "lang_ok": "Idioma cambiado a español.",
         "forgot": "Se borró todo lo guardado sobre este chat.",
+        "reminder": "Aviso #{number} {label} ({due}): {when}.",
+        "overdue": (
+            "Vencido #{number} {label} ({due}): {when}. "
+            "Usa /done {number} o /delete {number}."
+        ),
     },
     "pt": {
         "help": (
@@ -101,9 +113,28 @@ MESSAGES = {
         "remind_ok": "Avisos do #{number}, dias antes: {days}.",
         "lang_ok": "Idioma alterado para português.",
         "forgot": "Tudo o que estava guardado sobre este chat foi apagado.",
+        "reminder": "Aviso #{number} {label} ({due}): {when}.",
+        "overdue": (
+            "Vencido #{number} {label} ({due}): {when}. "
+            "Use /done {number} ou /delete {number}."
+        ),
     },
 }
 
 
 def text(lang: str, code: str, **params: object) -> str:
     return MESSAGES.get(lang, MESSAGES["en"])[code].format(**params)
+
+
+def when(due: date, today: date, lang: str) -> str:
+    """Relative phrase for a due date: today, in 5 days, 2 days ago, overdue."""
+    delta = (due - today).days
+    if delta == 0:
+        return text(lang, "when_today")
+    if delta == 1:
+        return text(lang, "when_tomorrow")
+    if delta == -1:
+        return text(lang, "when_yesterday")
+    if delta > 1:
+        return text(lang, "when_in", n=delta)
+    return text(lang, "when_ago", n=-delta)

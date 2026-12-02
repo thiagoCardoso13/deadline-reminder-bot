@@ -23,6 +23,14 @@ MIGRATIONS = [
     );
     CREATE INDEX deadlines_due ON deadlines (due);
     """,
+    """
+    CREATE TABLE sent (
+        chat_id INTEGER NOT NULL,
+        number INTEGER NOT NULL,
+        threshold INTEGER NOT NULL,
+        PRIMARY KEY (chat_id, number, threshold)
+    );
+    """,
 ]
 
 
@@ -60,15 +68,35 @@ class SqliteStore:
             return number
 
     def open_deadlines(self, chat_id):
-        rows = self.db.execute(
-            "SELECT number, due, label, remind_days, done FROM deadlines"
-            " WHERE chat_id = ? AND done = 0 ORDER BY due, number",
-            (chat_id,),
-        ).fetchall()
+        return [item for _, item in self._open("WHERE d.chat_id = ?", (chat_id,))]
+
+    def all_open_deadlines(self):
+        return self._open("", ())
+
+    def _open(self, where: str, params: tuple) -> list[tuple[int, Deadline]]:
+        sql = (
+            "SELECT d.chat_id, d.number, d.due, d.label, d.remind_days,"
+            " (SELECT group_concat(threshold) FROM sent s"
+            "  WHERE s.chat_id = d.chat_id AND s.number = d.number)"
+            " FROM deadlines d "
+            + (where + " AND d.done = 0" if where else "WHERE d.done = 0")
+            + " ORDER BY d.due, d.chat_id, d.number"
+        )
         return [
-            Deadline(n, date.fromisoformat(due), label, _split(days), bool(done))
-            for n, due, label, days, done in rows
+            (
+                chat,
+                Deadline(n, date.fromisoformat(due), label, _split(days), False,
+                         frozenset(_split(sent or ""))),
+            )
+            for chat, n, due, label, days, sent in self.db.execute(sql, params)
         ]
+
+    def mark_sent(self, chat_id, number, thresholds):
+        with self.db:
+            self.db.executemany(
+                "INSERT OR IGNORE INTO sent (chat_id, number, threshold) VALUES (?, ?, ?)",
+                [(chat_id, number, t) for t in thresholds],
+            )
 
     def mark_done(self, chat_id, number):
         return self._change(
@@ -76,15 +104,23 @@ class SqliteStore:
         )
 
     def delete(self, chat_id, number):
+        with self.db:
+            self.db.execute("DELETE FROM sent WHERE chat_id = ? AND number = ?", (chat_id, number))
         return self._change(
             "DELETE FROM deadlines WHERE chat_id = ? AND number = ?", (chat_id, number)
         )
 
     def set_remind_days(self, chat_id, number, days):
-        return self._change(
+        changed = self._change(
             "UPDATE deadlines SET remind_days = ? WHERE chat_id = ? AND number = ?",
             (_join(days), chat_id, number),
         )
+        if changed:
+            with self.db:
+                self.db.execute(
+                    "DELETE FROM sent WHERE chat_id = ? AND number = ?", (chat_id, number)
+                )
+        return changed
 
     def get_lang(self, chat_id):
         row = self.db.execute("SELECT lang FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
@@ -101,6 +137,7 @@ class SqliteStore:
     def forget(self, chat_id):
         with self.db:
             self.db.execute("DELETE FROM deadlines WHERE chat_id = ?", (chat_id,))
+            self.db.execute("DELETE FROM sent WHERE chat_id = ?", (chat_id,))
             self.db.execute("DELETE FROM chats WHERE chat_id = ?", (chat_id,))
 
     def _change(self, sql: str, params: tuple) -> bool:
