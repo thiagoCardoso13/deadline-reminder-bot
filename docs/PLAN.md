@@ -55,6 +55,10 @@ only in environment variables. The README states what is stored.
 0. Skeleton: package, `/help` handler, tests, ruff, CI.
 1. Core: command parser and date parsing (ISO and day-first), validation and limits
    (labels length, max deadlines per chat), clear error messages in three languages.
+   Done 2026-12-02: ISO and day-first dates (`/`, `-`, `.`), real calendar check; past dates
+   rejected (today is allowed), at most 10 years ahead; label up to 80 characters; reminder
+   days 0 to 365, up to 5 values; ids up to 9 digits; `/cmd@BotName` accepted. The limit on
+   deadlines per chat moves to phase 2, where the store can count them. 32 tests.
 2. Storage: SQLite store behind an interface, migrations, `/add`, `/list`, `/done`,
    `/delete`, `/forget`.
 3. Reminders: pure function that decides which reminders are due on a given day, no
