@@ -1,0 +1,116 @@
+"""SQLite implementation of the store. Every query is scoped by chat id."""
+
+import sqlite3
+from datetime import date
+
+from .store import Deadline
+
+MIGRATIONS = [
+    """
+    CREATE TABLE chats (
+        chat_id INTEGER PRIMARY KEY,
+        lang TEXT NOT NULL DEFAULT 'en',
+        next_number INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE deadlines (
+        chat_id INTEGER NOT NULL,
+        number INTEGER NOT NULL,
+        due TEXT NOT NULL,
+        label TEXT NOT NULL,
+        remind_days TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_id, number)
+    );
+    CREATE INDEX deadlines_due ON deadlines (due);
+    """,
+]
+
+
+class SqliteStore:
+    def __init__(self, path: str = ":memory:"):
+        self.db = sqlite3.connect(path)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+            with self.db:
+                self.db.executescript(script)
+                self.db.execute(f"PRAGMA user_version = {number}")
+
+    def add(self, chat_id, due, label, remind_days, limit):
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO chats (chat_id) VALUES (?)", (chat_id,))
+            (count,) = self.db.execute(
+                "SELECT COUNT(*) FROM deadlines WHERE chat_id = ?", (chat_id,)
+            ).fetchone()
+            if count >= limit:
+                return None
+            (number,) = self.db.execute(
+                "SELECT next_number FROM chats WHERE chat_id = ?", (chat_id,)
+            ).fetchone()
+            self.db.execute(
+                "UPDATE chats SET next_number = next_number + 1 WHERE chat_id = ?", (chat_id,)
+            )
+            self.db.execute(
+                "INSERT INTO deadlines (chat_id, number, due, label, remind_days)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (chat_id, number, due.isoformat(), label, _join(remind_days)),
+            )
+            return number
+
+    def open_deadlines(self, chat_id):
+        rows = self.db.execute(
+            "SELECT number, due, label, remind_days, done FROM deadlines"
+            " WHERE chat_id = ? AND done = 0 ORDER BY due, number",
+            (chat_id,),
+        ).fetchall()
+        return [
+            Deadline(n, date.fromisoformat(due), label, _split(days), bool(done))
+            for n, due, label, days, done in rows
+        ]
+
+    def mark_done(self, chat_id, number):
+        return self._change(
+            "UPDATE deadlines SET done = 1 WHERE chat_id = ? AND number = ?", (chat_id, number)
+        )
+
+    def delete(self, chat_id, number):
+        return self._change(
+            "DELETE FROM deadlines WHERE chat_id = ? AND number = ?", (chat_id, number)
+        )
+
+    def set_remind_days(self, chat_id, number, days):
+        return self._change(
+            "UPDATE deadlines SET remind_days = ? WHERE chat_id = ? AND number = ?",
+            (_join(days), chat_id, number),
+        )
+
+    def get_lang(self, chat_id):
+        row = self.db.execute("SELECT lang FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+        return row[0] if row else "en"
+
+    def set_lang(self, chat_id, lang):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO chats (chat_id, lang) VALUES (?, ?)"
+                " ON CONFLICT (chat_id) DO UPDATE SET lang = excluded.lang",
+                (chat_id, lang),
+            )
+
+    def forget(self, chat_id):
+        with self.db:
+            self.db.execute("DELETE FROM deadlines WHERE chat_id = ?", (chat_id,))
+            self.db.execute("DELETE FROM chats WHERE chat_id = ?", (chat_id,))
+
+    def _change(self, sql: str, params: tuple) -> bool:
+        with self.db:
+            return self.db.execute(sql, params).rowcount > 0
+
+
+def _join(days: tuple[int, ...]) -> str:
+    return ",".join(str(d) for d in days)
+
+
+def _split(text: str) -> tuple[int, ...]:
+    return tuple(int(d) for d in text.split(",")) if text else ()

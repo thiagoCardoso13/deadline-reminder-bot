@@ -61,6 +61,11 @@ only in environment variables. The README states what is stored.
    deadlines per chat moves to phase 2, where the store can count them. 32 tests.
 2. Storage: SQLite store behind an interface, migrations, `/add`, `/list`, `/done`,
    `/delete`, `/forget`.
+   Done 2026-12-02: `SqliteStore` behind a `Store` interface, migrations through
+   `PRAGMA user_version`, every query scoped by chat id (tested with two chats), deadlines
+   numbered per chat and never reused, limit of 50 per chat counted inside the insert
+   transaction, `/list` shows open items with days left or overdue. `/lang` and `/remind`
+   were small and came along, so phase 3 only needs the reminder job. 46 tests.
 3. Reminders: pure function that decides which reminders are due on a given day, no
    duplicates if the job runs twice, overdue handling; `/remind` and `/lang`.
 4. Telegram adapter and deployment: webhook with secret-token check, daily cron, hosted
