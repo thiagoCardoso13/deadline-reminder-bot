@@ -100,6 +100,18 @@ only in environment variables. The README states what is stored.
    Commands are handled at most once (the update is claimed before it runs); reminders at
    least once. Still to do: create the bot, the Turso database and the Vercel project, set
    the environment variables, register the webhook, and try it from a phone.
+   Deployed 2026-12-02: https://deadline-reminder-bot.vercel.app (Vercel project preset
+   "Other", Turso database `deadline-reminder` in AWS EU Central, bot @deadline_reminder_es_bot).
+   Two real problems found only in production, both fixed: (1) Vercel installs Python
+   dependencies from `pyproject.toml` when it exists, so `requirements.txt` alone left out
+   `libsql`; (2) Turso's remote protocol refuses `PRAGMA user_version = N`, so the schema
+   version moved to a `schema_version` table and migrations became lists of single,
+   re-runnable statements. After the fix Telegram redelivered the 6 queued messages and all
+   were processed. Checked live: `/add`, `/list`, `/lang pt`, `/remind` through the real
+   database; the cron endpoint answers 401 without the secret and 200 with it, and sent a
+   real reminder for a test deadline (removed afterwards). Not yet observed: the scheduled
+   07:00 UTC run itself (first one is tomorrow; check the Vercel logs). Secrets live only in
+   the git-ignored `.env` and in Vercel; `.env.example` lists the five names.
 5. Present: README with diagram and what is stored, demo GIF, portfolio card, LinkedIn
    entry, Obsidian note, scheduled post.
 
