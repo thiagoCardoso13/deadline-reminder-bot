@@ -1,16 +1,18 @@
 """Command handling. Plain Python: no Telegram, no database."""
 
-HELP = {
-    "en": (
-        "I remind you of paperwork deadlines.\n"
-        "/add 2027-03-15 NIE renewal\n/list\n/done <id>\n/delete <id>\n"
-        "/remind <id> 30,7,1\n/lang en|es|pt\n/forget"
-    ),
-}
+from datetime import date
+
+from .commands import Command, Failure, parse
+from .messages import text
 
 
-def handle(text: str, chat_id: int) -> str:
-    command = text.strip().split(maxsplit=1)[0].lower() if text.strip() else ""
-    if command in ("/start", "/help"):
-        return HELP["en"]
-    return "Unknown command. Send /help."
+def handle(message: str, chat_id: int, today: date | None = None, lang: str = "en") -> str:
+    result = parse(message, today or date.today())
+    if isinstance(result, Failure):
+        return text(lang, result.code, **result.params)
+    if result.name == "help":
+        return text(lang, "help")
+    return text(lang, "not_ready")  # storage arrives in phase 2
+
+
+__all__ = ["Command", "handle"]
