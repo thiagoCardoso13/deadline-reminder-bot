@@ -80,6 +80,26 @@ only in environment variables. The README states what is stored.
    68 tests.
 4. Telegram adapter and deployment: webhook with secret-token check, daily cron, hosted
    database; verify free-tier limits in the docs and note the date.
+   Checked in the official docs on 2026-12-02: Vercel Hobby allows cron jobs once per day
+   only, fired anywhere inside a one-hour window; functions up to 300 s and 4.5 MB bodies;
+   Turso Free is $0, 5 GB, 10 million rows written per month, no card; Telegram sends the
+   `X-Telegram-Bot-Api-Secret-Token` header (1-256 characters of A-Z a-z 0-9 _ -) and
+   retries any non-2xx answer. Not confirmed: whether Vercel Hobby is non-commercial only
+   (its Hobby page does not say), and the exact error Telegram returns for a blocked user;
+   the code treats HTTP 403 as permanent and also erases a chat when it receives the
+   `my_chat_member` update with status `kicked`. Turso's site says it is joining Supabase;
+   pricing after that is unknown.
+   Code done 2026-12-02 (92 tests, CI green): `telegram.py` (parse updates, send, split
+   messages over 4000 characters, token never in errors), `web.py` (webhook and cron as plain
+   functions; secret checked in constant time before the store or token are touched; wrong
+   or missing secret fails closed; replayed update ids ignored, so a Telegram retry never
+   runs a command twice; private chats only; always answers 200 after the secret check;
+   dates use the Europe/Madrid day), `api/webhook.py` and `api/cron.py` (tested on a real
+   local HTTP server), `vercel.json` cron at 07:00 UTC daily, `scripts/set_webhook.py`.
+   The store takes a libSQL connection (tested on a local libSQL file, not yet on Turso).
+   Commands are handled at most once (the update is claimed before it runs); reminders at
+   least once. Still to do: create the bot, the Turso database and the Vercel project, set
+   the environment variables, register the webhook, and try it from a phone.
 5. Present: README with diagram and what is stored, demo GIF, portfolio card, LinkedIn
    entry, Obsidian note, scheduled post.
 
