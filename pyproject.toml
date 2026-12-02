@@ -2,7 +2,7 @@
 name = "deadline-reminder-bot"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["libsql>=0.1.11,<0.2"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
