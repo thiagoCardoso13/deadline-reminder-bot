@@ -5,36 +5,38 @@ from datetime import date
 
 from .store import Deadline
 
+# Each migration is a list of single statements (Turso's remote protocol runs one at a time)
+# and is safe to run twice, because two serverless instances can start at the same moment.
 MIGRATIONS = [
-    """
-    CREATE TABLE chats (
-        chat_id INTEGER PRIMARY KEY,
-        lang TEXT NOT NULL DEFAULT 'en',
-        next_number INTEGER NOT NULL DEFAULT 1
-    );
-    CREATE TABLE deadlines (
-        chat_id INTEGER NOT NULL,
-        number INTEGER NOT NULL,
-        due TEXT NOT NULL,
-        label TEXT NOT NULL,
-        remind_days TEXT NOT NULL,
-        done INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (chat_id, number)
-    );
-    CREATE INDEX deadlines_due ON deadlines (due);
-    """,
-    """
-    CREATE TABLE sent (
-        chat_id INTEGER NOT NULL,
-        number INTEGER NOT NULL,
-        threshold INTEGER NOT NULL,
-        PRIMARY KEY (chat_id, number, threshold)
-    );
-    """,
-    """
-    CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-    INSERT INTO meta (key, value) VALUES ('last_update_id', 0);
-    """,
+    [
+        """CREATE TABLE IF NOT EXISTS chats (
+            chat_id INTEGER PRIMARY KEY,
+            lang TEXT NOT NULL DEFAULT 'en',
+            next_number INTEGER NOT NULL DEFAULT 1
+        )""",
+        """CREATE TABLE IF NOT EXISTS deadlines (
+            chat_id INTEGER NOT NULL,
+            number INTEGER NOT NULL,
+            due TEXT NOT NULL,
+            label TEXT NOT NULL,
+            remind_days TEXT NOT NULL,
+            done INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (chat_id, number)
+        )""",
+        "CREATE INDEX IF NOT EXISTS deadlines_due ON deadlines (due)",
+    ],
+    [
+        """CREATE TABLE IF NOT EXISTS sent (
+            chat_id INTEGER NOT NULL,
+            number INTEGER NOT NULL,
+            threshold INTEGER NOT NULL,
+            PRIMARY KEY (chat_id, number, threshold)
+        )""",
+    ],
+    [
+        "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+        "INSERT OR IGNORE INTO meta (key, value) VALUES ('last_update_id', 0)",
+    ],
 ]
 
 
@@ -51,11 +53,15 @@ class SqliteStore:
         )
 
     def _migrate(self) -> None:
-        version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+        # The version lives in a table, not in PRAGMA user_version: Turso rejects PRAGMA writes.
+        with self.db:
+            self.db.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+        version = self.db.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] or 0
+        for number, statements in enumerate(MIGRATIONS[version:], start=version + 1):
             with self.db:
-                self.db.executescript(script)
-                self.db.execute(f"PRAGMA user_version = {number}")
+                for statement in statements:
+                    self.db.execute(statement)
+                self.db.execute("INSERT INTO schema_version (version) VALUES (?)", (number,))
 
     def add(self, chat_id, due, label, remind_days, limit):
         with self.db:

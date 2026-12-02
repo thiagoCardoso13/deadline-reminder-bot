@@ -19,4 +19,5 @@ def test_commands_on_libsql(tmp_path):
     assert "Marked #1" in handle("/done 1", 1, store, today)
     handle("/forget", 1, store, today)
     assert store.open_deadlines(1) == []
-    assert store.db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    version = store.db.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+    assert version == len(MIGRATIONS)
