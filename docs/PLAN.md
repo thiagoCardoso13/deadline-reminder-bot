@@ -114,6 +114,14 @@ only in environment variables. The README states what is stored.
    the git-ignored `.env` and in Vercel; `.env.example` lists the five names.
 5. Present: README with diagram and what is stored, demo GIF, portfolio card, LinkedIn
    entry, Obsidian note, scheduled post.
+   Done 2026-12-02 except the post: README with diagram, what is stored and limits; GIF
+   (`docs/demo.gif`, 1.4 MB) recorded in Telegram Web against the live bot, with the final
+   reminder triggered by running the daily job by hand on a deadline inserted into the
+   database; portfolio card and project page live; LinkedIn Projects entry saved; test data
+   erased with `/forget` afterwards (database checked: 0 rows). Post text in
+   `~/Me/post-deadline-reminder.md`, not scheduled yet. Typing into Telegram Web: the command
+   menu swallows arguments when a command and its text are typed together, so type the
+   command, pause, then the rest.
 
 ## To verify before relying on it
 
